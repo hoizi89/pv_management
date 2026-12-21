@@ -3274,12 +3274,28 @@ class PVManagementController:
                 self._total_self_consumption_kwh, self._total_feed_in_kwh,
             )
 
-        # Sensor-Reset Detection — aktueller Wert kleiner als Baseline.
-        if current_pv < self._baseline_pv_production_kwh - 0.5 or current_export < self._baseline_grid_export_kwh - 0.5:
+        # Sensor-Reset Detection — ein Zähler steht unter seiner Baseline.
+        # Alle vier Zähler prüfen: Tageszähler setzen sich um Mitternacht nicht
+        # gleichzeitig zurück. Würde nur PV/Export geprüft, behielte ein später
+        # zurückgesetzter Verbrauchs- oder Bezugszähler die Vortags-Baseline und
+        # der Eigenverbrauch stünde still, bis der Tageswert sie wieder erreicht
+        # (Issue #20).
+        reset_counters = [
+            name
+            for name, current, baseline in (
+                ("PV", current_pv, self._baseline_pv_production_kwh),
+                ("Export", current_export, self._baseline_grid_export_kwh),
+                ("Import", current_import, self._baseline_grid_import_kwh),
+                ("Verbrauch", self._consumption_kwh, self._baseline_consumption_kwh)
+                if self.consumption_entity else ("Verbrauch", None, None),
+            )
+            if current is not None and baseline is not None
+            and current < baseline - 0.5
+        ]
+        if reset_counters:
             _LOGGER.warning(
-                "Sensor-Reset detektiert (PV: %.2f<%.2f oder Export: %.2f<%.2f) — re-baselining",
-                current_pv, self._baseline_pv_production_kwh,
-                current_export, self._baseline_grid_export_kwh,
+                "Sensor-Reset detektiert (%s) — re-baselining",
+                ", ".join(reset_counters),
             )
             self._baseline_pv_production_kwh = current_pv
             self._baseline_grid_export_kwh = current_export

@@ -187,6 +187,22 @@ Copy `custom_components/pv_management` to `config/custom_components/`, then rest
 
 > All settings can be changed later under **Options**.
 
+### Which counters to use
+
+All four energy sensors should be **lifetime counters**: kWh, `device_class: energy`, `state_class: total_increasing`, never reset (the *Total* counters of your inverter or meter). Daily counters that reset at midnight work since v4.6.1, but a lifetime counter is more robust, and the energy of the first minutes after the reset can be lost.
+
+A meter that reports its total without unit or `device_class` can be wrapped in a template sensor with `unit_of_measurement: kWh`, `device_class: energy` and `state_class: total_increasing`.
+
+When you switch a sensor in the options, the stored meter readings of the old sensor are discarded and taken from the new one on the next start, so the totals continue without a jump. Restart Home Assistant (or disable and enable the entry) after changing them.
+
+### Preloading savings from before the integration
+
+Savings from before the setup can be entered via the **Amortization Helper**. A plain reload writes the integration's own value back to the helper, so:
+
+1. **Settings** > Devices & Services > PV Management > ⋮ > **Disable**
+2. Set the helper (input_number) to the total savings so far
+3. **Enable** the entry again; it takes the helper value as its starting point
+
 ---
 
 ## Sensors Overview
@@ -591,6 +607,10 @@ For **fixed-price tariffs** with battery tracking, ROI, and electricity quota:
 ---
 
 ## Changelog
+
+### v4.6.1
+- **FIX: Daily counters** (#20) — a reset is now detected on all four counters (PV, export, import, consumption), not only PV and export. Counters that reset at midnight one after another no longer freeze self-consumption and feed-in until the next day's value passes yesterday's
+- **Docs** — which counters to use, and how to preload savings from before the setup
 
 ### v4.6.0
 - **NEW: Solcast P50/P10 weighting** (#18) — Option under *Integrations*: 0 = 100 % P50 (default, unchanged), 1 = 100 % P10, linear in between. Applies to the daily forecast (auto-charge, recommendation) and the hourly values/PV tips; falls back to P50 when Solcast provides no P10 values

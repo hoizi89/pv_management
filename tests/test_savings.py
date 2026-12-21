@@ -198,3 +198,28 @@ def test_stopped_controller_does_not_sync(make_ctrl):
     ctrl._notify_entities()
     ctrl._sync_to_helper()
     assert ctrl.hass.services.calls == []
+
+
+def test_daily_counters_resetting_at_different_times(make_ctrl):
+    """Tageszähler, die sich nacheinander zurücksetzen, frieren den Eigenverbrauch nicht ein (Issue #20)."""
+    ctrl = make_ctrl(data={"consumption_entity": "sensor.consumption"})
+    ctrl._consumption_kwh = 40.0
+    _ready(ctrl, pv=30.0, export=8.0, imp=20.0)
+    start = ctrl.self_consumption_kwh
+
+    # Mitternacht: PV und Export zuerst, Verbrauch und Bezug eine Minute später
+    ctrl._pv_production_kwh = 0.0
+    ctrl._grid_export_kwh = 0.0
+    ctrl._process_energy_update()
+    ctrl._consumption_kwh = 0.0
+    ctrl._grid_import_kwh = 0.0
+    ctrl._process_energy_update()
+
+    # Neuer Tag: 10 kWh Verbrauch, davon 4 kWh aus dem Netz -> 6 kWh Eigenverbrauch
+    ctrl._pv_production_kwh = 9.0
+    ctrl._grid_export_kwh = 3.0
+    ctrl._consumption_kwh = 10.0
+    ctrl._grid_import_kwh = 4.0
+    ctrl._process_energy_update()
+    assert ctrl.self_consumption_kwh == pytest.approx(start + 6.0)
+    assert ctrl.feed_in_kwh >= 3.0
